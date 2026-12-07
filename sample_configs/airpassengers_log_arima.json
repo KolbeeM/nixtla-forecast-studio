@@ -1,0 +1,12 @@
+{
+  "app": "nixtla-forecast-studio",
+  "version": 1,
+  "config": {
+    "h": 12, "n_windows": 4, "step_size": 6, "levels": [80, 95], "rank_by": "MASE",
+    "transform": "log",
+    "models": ["SeasonalNaive", "AutoARIMA", "AutoETS", "ARIMA", "LightGBM", "NHITS"],
+    "arima_order": [0, 1, 1], "arima_seasonal_order": [0, 1, 1],
+    "ml_lags": [1, 2, 3, 12], "ml_rolling_window": 12, "ml_date_features": ["month"], "ml_difference": true,
+    "nn_max_steps": 300, "nn_learning_rate": 0.001, "nn_scaler": "robust", "nn_seed": 42
+  }
+}

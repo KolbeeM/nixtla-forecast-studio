@@ -1,0 +1,27 @@
+# Nixtla Forecast Studio
+# CPU-only PyTorch: the networks here are small, and the CPU wheel is ~200 MB instead of the
+# multi-GB CUDA build, which matters on Streamlit Cloud. Remove this line for an NVIDIA GPU.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# Nixtla forecasting libraries
+statsforecast>=2.1
+mlforecast>=1.1
+neuralforecast>=3.4
+utilsforecast>=0.2.17
+torch>=2.4
+
+# Machine learning models (MLForecast)
+scikit-learn>=1.5
+lightgbm>=4.0
+xgboost>=2.0
+
+# Data, statistics, app
+pandas>=2.2
+numpy>=1.26
+scipy>=1.11
+statsmodels>=0.14
+streamlit>=1.50
+plotly>=5.20
+
+# Optional: "Explain these results" AI summary (needs ANTHROPIC_API_KEY in Streamlit secrets)
+anthropic>=0.70
