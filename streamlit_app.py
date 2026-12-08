@@ -28,6 +28,7 @@ import eda  # noqa: E402
 import evaluation as ev  # noqa: E402
 import narrative  # noqa: E402
 import plots  # noqa: E402
+import stock_data  # noqa: E402
 from config import RANK_METRICS, SCALERS, RunConfig  # noqa: E402
 from data_loading import (  # noqa: E402
     FREQUENCY_CHOICES, MISSING_METHODS, DataError, check_backtest_feasible, detect_date_columns,
@@ -134,14 +135,18 @@ def cached_seeds(df, name, key, seeds, freq, h, n_windows, step, input_size, tra
 # Sidebar: data source and configuration file
 # =============================================================================
 def sidebar() -> tuple:
-    """Returns (raw DataFrame or None, source label, id column hint)."""
+    """Returns (raw DataFrame or None, source label, id column hint, season-length hint or None)."""
     st.sidebar.title("📈 Nixtla Forecast Studio")
     st.sidebar.caption("StatsForecast · MLForecast · NeuralForecast, side by side on the same back-test.")
 
     st.sidebar.header("1. Data")
-    source = st.sidebar.radio("Source", ["Sample dataset", "Upload CSV"], horizontal=True, key="source")
-    raw, label, id_hint = None, "", None
-    if source == "Sample dataset":
+    source = st.sidebar.radio("Source", ["Sample dataset", "Upload CSV", "Stock prices"], horizontal=True,
+                              key="source")
+    raw, label, id_hint, season_hint = None, "", None, None
+    if source == "Stock prices":
+        raw, label, id_hint = stock_source()
+        season_hint = 1   # prices have no reliable season: Naive (random walk) is the benchmark
+    elif source == "Sample dataset":
         name = st.sidebar.selectbox("Dataset", list(DATASETS), key="sample_name")
         df, meta = get_sample_data(name)
         st.sidebar.caption(meta["description"])
@@ -182,16 +187,50 @@ def sidebar() -> tuple:
     st.sidebar.divider()
     st.sidebar.caption("Tip: the tabs go left to right. Pick the data, look at it, choose models, run the "
                        "back-test, then forecast the future with the winners.")
-    return raw, label, id_hint
+    return raw, label, id_hint, season_hint
+
+
+@st.cache_data(ttl=3600, show_spinner="Downloading prices from Yahoo Finance…")
+def cached_prices(tickers: tuple, period: str, interval: str, field: str):
+    # Errors are not cached, so a rate-limited request can simply be retried.
+    return stock_data.fetch_prices(list(tickers), period, interval, field)
+
+
+def stock_source() -> tuple:
+    """Sidebar inputs for the 'Stock prices' source. Returns (raw, label, id hint)."""
+    text = st.sidebar.text_input("Ticker symbols", "AAPL", key="tickers",
+                                 help=f"Up to {stock_data.MAX_TICKERS}, separated by commas. Examples: "
+                                      f"{stock_data.EXAMPLES}. Several tickers become several series "
+                                      "for one global model.")
+    a, b = st.sidebar.columns(2)
+    period = a.selectbox("History", list(stock_data.PERIODS), index=2, key="stock_period")
+    interval = b.selectbox("Bar size", list(stock_data.INTERVALS), key="stock_interval")
+    field = st.sidebar.selectbox("Price", stock_data.FIELDS, key="stock_field",
+                                 help="Prices are adjusted for splits and dividends.")
+    st.sidebar.caption("From Yahoo Finance via yfinance. Stock prices are close to a random walk, so the "
+                       "Naive forecast (tomorrow = today) is very hard to beat. Finding that out is a "
+                       "valid result.")
+    try:
+        tickers = stock_data.parse_tickers(text)
+        raw, warns = cached_prices(tuple(tickers), stock_data.PERIODS[period],
+                                   stock_data.INTERVALS[interval], field)
+    except DataError as e:
+        st.sidebar.error(str(e))
+        return None, "", None
+    for w in warns:
+        st.sidebar.warning(w)
+    got = list(raw["Ticker"].unique())
+    label = f"{', '.join(got)} ({interval.split(' ')[0].lower()} {field.lower()}, {period.lower()})"
+    return raw, label, ("Ticker" if len(got) > 1 else None)
 
 
 # =============================================================================
 # Tab 1: Data
 # =============================================================================
-def tab_data(raw: pd.DataFrame | None, label: str, id_hint: str | None):
+def tab_data(raw: pd.DataFrame | None, label: str, id_hint: str | None, season_hint: int | None = None):
     """Column pickers and cleaning. Returns the PreparedData or None."""
     if raw is None:
-        st.info("👈 Pick a sample dataset or upload a CSV to start.")
+        st.info("👈 Pick a sample dataset, upload a CSV or load stock prices to start.")
         return None
 
     dates = detect_date_columns(raw)
@@ -261,12 +300,13 @@ def tab_data(raw: pd.DataFrame | None, label: str, id_hint: str | None):
     c6.number_input("Use only the last N periods (0 = all)", min_value=0, max_value=int(full_len),
                     step=1, key=K + "last_n",
                     help="Older history can hurt if the series changed behaviour. 0 keeps everything.")
-    default_season = pdata.season_length
+    default_season = season_hint or pdata.season_length
     if new_data and not from_config:
         st.session_state[K + "season_length"] = None    # new data: start from its own default
     sl = c7.number_input("Season length", min_value=1, max_value=400,
                          value=int(st.session_state.get(K + "season_length") or default_season),
-                         help=f"Periods per seasonal cycle. Default for {pdata.freq_label.lower()} data: {default_season}.")
+                         help=f"Periods per seasonal cycle. Default for {pdata.freq_label.lower()} data: {default_season}."
+                              + (" Stock prices: 1 (no season), so Naive is the benchmark." if season_hint else ""))
     st.session_state[K + "season_length"] = int(sl)
     pdata.season_length = int(sl)
     pdata.df = filter_last_n(pdata.df, st.session_state[K + "last_n"])
@@ -304,6 +344,10 @@ def _set_backtest_defaults(pdata) -> None:
     st.session_state[K + "h"] = int(max(1, h))
     st.session_state[K + "step_size"] = int(max(1, h))
     st.session_state[K + "n_windows"] = int(windows)
+    # The benchmark follows the data: SeasonalNaive for seasonal series, Naive and drift otherwise
+    st.session_state["model.SeasonalNaive"] = s > 1
+    st.session_state["model.Naive"] = s <= 1
+    st.session_state["model.RWDrift"] = s <= 1
     st.session_state[K + "ml_lags"] = sorted({1, 2, 3} | ({s} if 1 < s < n // 3 else set()))
     st.session_state[K + "ml_rolling_window"] = int(min(max(3, s), max(3, n // 6)))
     import df_mlforecast
@@ -418,7 +462,7 @@ def tab_models(pdata):
 
     st.markdown("#### Models")
     st.caption("Tick at least two statistical models, one ML model and one network. SeasonalNaive is the benchmark "
-               "every other model has to beat.")
+               "every other model has to beat (Naive when the season length is 1, as for stock prices).")
     cols = st.columns(3)
     for col, lib in zip(cols, LIBRARIES):
         with col:
@@ -770,10 +814,10 @@ def tab_about():
 # =============================================================================
 def main():
     init_state()
-    raw, label, id_hint = sidebar()
+    raw, label, id_hint, season_hint = sidebar()
     tabs = st.tabs(["📄 Data", "🔎 Explore", "🧪 Models", "🏆 Results", "🔮 Forecast", "ℹ️ About"])
     with tabs[0]:
-        pdata = tab_data(raw, label, id_hint)
+        pdata = tab_data(raw, label, id_hint, season_hint)
     with tabs[1]:
         tab_explore(pdata)
     with tabs[2]:

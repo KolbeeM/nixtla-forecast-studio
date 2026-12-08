@@ -229,6 +229,8 @@ def infer_frequency(ds: pd.Series) -> Optional[str]:
     days = ds.diff().dropna().dt.total_seconds().mode().iloc[0] / 86400
     if days < 1:
         return "h"
+    if 0.9 <= days <= 1.1 and (ds.dt.weekday >= 5).mean() < 0.01:
+        return "B"  # weekdays only (e.g. stock prices): business days, holidays become gaps
     for lo, hi, f in ((0.9, 1.1, "D"), (6.5, 7.5, "W-SUN"), (27, 32, "MS"), (88, 93, "QS"), (360, 370, "YS")):
         if lo <= days <= hi:
             if f == "MS" and (ds.dt.is_month_end.mean() > 0.8):
@@ -378,7 +380,8 @@ def _regularise(df: pd.DataFrame, freq: str, notes: List[str]) -> pd.DataFrame:
     if snapped_total:
         notes.append(f"Aligned {snapped_total} date(s) to the {freq} calendar.")
     if added > 0:
-        notes.append(f"Added {added} missing date(s) to make the calendar regular.")
+        why = " (on trading-day data these are market holidays)" if freq == "B" else ""
+        notes.append(f"Added {added} missing date(s) to make the calendar regular{why}.")
     return out
 
 

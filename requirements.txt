@@ -22,6 +22,7 @@ scipy>=1.11
 statsmodels>=0.14
 streamlit>=1.50
 plotly>=5.20
+yfinance>=0.2.54          # "Stock prices" data source (Yahoo Finance)
 
 # Optional: "Explain these results" AI summary (needs ANTHROPIC_API_KEY in Streamlit secrets)
 anthropic>=0.70

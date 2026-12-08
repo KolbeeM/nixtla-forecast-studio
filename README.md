@@ -17,7 +17,7 @@ Final project for Deep Forecasting (Track 2: Advanced Nixtla App), extending the
 
 | Step | Tab | Highlights |
 |---|---|---|
-| Load | **Data** | CSV upload (delimiter and encoding sniffed) or 5 sample datasets · date, target and optional series-id pickers with auto-detection · frequency inference · gap filling · 4 missing-value methods · "last N periods" filter · a list of everything that was done to the data |
+| Load | **Data** | CSV upload (delimiter and encoding sniffed), 5 sample datasets, or **live stock prices** by ticker (Yahoo Finance) · date, target and optional series-id pickers with auto-detection · frequency inference · gap filling · 4 missing-value methods · "last N periods" filter · a list of everything that was done to the data |
 | Understand | **Explore** | STL decomposition with trend/seasonal strength · ACF and PACF · ADF + KPSS with a plain-language verdict · log / Box-Cox / differencing toggles shown before and after |
 | Configure | **Models** | 18 models from the 3 libraries, each with a description and a docs link · custom ARIMA (p,d,q)(P,D,Q) next to AutoARIMA · ML feature settings · network training settings · back-test design · **show me the code** |
 | Compare | **Results** | Leaderboard averaged over the back-test windows (MAE, RMSE, MAPE, sMAPE, MASE, spread, wins, % vs benchmark) · combined plot of the top models · error by steps ahead · interval coverage · **explain these results** · network seed variability · CSV downloads |
@@ -40,7 +40,8 @@ Final project for Deep Forecasting (Track 2: Advanced Nixtla App), extending the
 Tabs · EDA (decomposition, ACF/PACF, ADF/KPSS verdict) · transformations with before/after · custom ARIMA ·
 prediction intervals **and their empirical coverage** · residual diagnostics with Ljung-Box · docs links and
 "show me the code" · AI narrative (rule-based always, Claude optional, key in `st.secrets`) · many series with a
-`unique_id` column and global models · network variability over several seeds.
+`unique_id` column and global models · network variability over several seeds · live stock prices for up
+to 5 tickers at once.
 
 ---
 
@@ -57,6 +58,7 @@ nixtla-forecast-studio/
 │   ├── backtest.py           # orchestrates the three libraries on the same windows; transforms; final fit
 │   ├── evaluation.py         # metrics, leaderboard, error by horizon, interval coverage, Ljung-Box
 │   ├── data_loading.py       # CSV reading, column detection, cleaning, frequency, feasibility checks
+│   ├── stock_data.py         # stock prices from Yahoo Finance (yfinance) in the same raw shape as a CSV
 │   ├── eda.py                # decomposition, ACF/PACF, ADF/KPSS verdict, Box-Cox/log/differencing
 │   ├── model_registry.py     # the catalogue: model → library, description, docs link
 │   ├── config.py             # RunConfig dataclass, JSON save/load with validation
@@ -169,6 +171,20 @@ global model across series. Examples in `data/`:
 | `store_sales.csv` | 3 stores in one file (`store` = series id) |
 | `messy_airpassengers.csv` | semicolons, US dates, thousands separators, blanks and missing months: all handled |
 | `bad_*.csv` | broken quoting, no date column, text target, too short: each gives a clear message |
+
+## Stock prices
+
+Pick **Stock prices** in the sidebar and type up to 5 ticker symbols (`AAPL, MSFT`, `^GSPC` for the S&P 500,
+`BTC-USD`). Choose the history (6 months to all available), bar size (daily, weekly, monthly) and price field.
+Prices come from Yahoo Finance through `yfinance`, adjusted for splits and dividends, and are cached for an hour.
+
+- Daily bars exist only on trading days, so the frequency is business days (`B`); market holidays are added
+  as gaps and filled. Partial weekly/monthly bars for the current period are dropped.
+- Several tickers become several series and one global model, like the 3-store dataset.
+- Season length defaults to 1 and the benchmark switches to **Naive** (tomorrow = today) plus random walk with
+  drift. Prices are close to a random walk, so expect few models to beat it by much. That is the honest result.
+- Yahoo sometimes rate-limits shared hosts such as Streamlit Cloud. The app then says so; wait a minute, or
+  download the prices as CSV and use **Upload CSV**.
 
 ## Credits
 Course template (`df_*.py`, `sample_data.py`) by Dr. Pedram Jahangiry, Deep Forecasting course, extended here.
