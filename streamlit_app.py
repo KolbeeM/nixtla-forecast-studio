@@ -814,6 +814,11 @@ def tab_about():
 # =============================================================================
 def main():
     init_state()
+    # Charts follow the theme the viewer sees (dark by default; switchable under ⋮ → Settings).
+    # On a session's first run the browser has not reported its theme yet, so use the configured one.
+    theme = st.context.theme.type if st.session_state.get("_theme_known") else None
+    st.session_state["_theme_known"] = True
+    plots.set_theme((theme or st.get_option("theme.base") or "dark") == "dark")
     raw, label, id_hint, season_hint = sidebar()
     tabs = st.tabs(["📄 Data", "🔎 Explore", "🧪 Models", "🏆 Results", "🔮 Forecast", "ℹ️ About"])
     with tabs[0]:

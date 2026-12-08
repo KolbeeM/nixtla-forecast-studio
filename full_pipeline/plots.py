@@ -26,6 +26,19 @@ ACTUAL = "#191919"
 HISTORY = "#9c9c9c"
 NEUTRAL = "#b5b5b5"
 GRID = "rgba(128,128,128,0.18)"
+BENCH = "#7a7a7a"
+SURFACE = "white"   # outline around markers: the page background
+
+_LIGHT = dict(PALETTE=list(PALETTE), ACTUAL=ACTUAL, BENCH=BENCH, SURFACE=SURFACE)
+# Dark theme: near-white actuals, and the two darkest palette colours lifted so they read on black
+_DARK = dict(PALETTE=["#3d8ef0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#3cb54a", "#8f78f0", "#ec4647"],
+             ACTUAL="#e6e6e6", BENCH="#9a9a9a", SURFACE="#0e1117")
+
+
+def set_theme(dark: bool) -> None:
+    """Switch chart colours to match the app's light or dark theme (called once per rerun)."""
+    globals().update(_DARK if dark else _LIGHT)
+    globals()["PALETTE"] = list(globals()["PALETTE"])
 FONT = dict(family="Inter, -apple-system, Segoe UI, sans-serif", size=13)
 
 
@@ -35,7 +48,7 @@ def color_map(models: List[str]) -> Dict[str, str]:
     out, slot = {}, 0
     for m in order:
         if m in ("SeasonalNaive", "Naive"):
-            out[m] = "#7a7a7a"
+            out[m] = BENCH
         else:
             out[m] = PALETTE[slot % len(PALETTE)] if slot < len(PALETTE) else NEUTRAL
             slot += 1
@@ -132,7 +145,7 @@ def backtest_plot(
 def leaderboard_bar(lb: pd.DataFrame, metric: str, benchmark: Optional[str]) -> go.Figure:
     """Horizontal bars of the ranking metric; the benchmark is grey, a dashed line marks it."""
     d = lb.sort_values(metric, ascending=False)
-    colors = ["#7a7a7a" if m == benchmark else "#257de0" for m in d["Model"]]
+    colors = [BENCH if m == benchmark else PALETTE[0] for m in d["Model"]]
     err = d.get(f"{metric} std")
     fig = go.Figure(go.Bar(
         x=d[metric], y=d["Model"], orientation="h", marker=dict(color=colors, cornerradius=4),
@@ -143,7 +156,7 @@ def leaderboard_bar(lb: pd.DataFrame, metric: str, benchmark: Optional[str]) -> 
     ))
     if benchmark and benchmark in set(d["Model"]):
         fig.add_vline(x=float(lb.loc[lb["Model"] == benchmark, metric].iloc[0]),
-                      line=dict(color="#7a7a7a", dash="dash", width=1))
+                      line=dict(color=BENCH, dash="dash", width=1))
     fig.update_layout(hovermode="closest", bargap=0.35)
     return _layout(fig, f"Mean {metric} over all windows (bars: ± 1 std across windows)",
                    height=max(260, 42 * len(d) + 80))
@@ -156,7 +169,7 @@ def window_strip(wm: pd.DataFrame, metric: str, colors: Dict[str, str], order: L
         d = wm[wm["model"] == m]
         fig.add_trace(go.Scatter(
             x=d[metric], y=[m] * len(d), mode="markers", name=m, showlegend=False,
-            marker=dict(color=colors.get(m, NEUTRAL), size=11, line=dict(color="white", width=2)),
+            marker=dict(color=colors.get(m, NEUTRAL), size=11, line=dict(color=SURFACE, width=2)),
             customdata=d["cutoff"].astype(str),
             hovertemplate=f"{m}<br>window from %{{customdata}}<br>{metric}: %{{x:,.3f}}<extra></extra>",
         ))
@@ -276,7 +289,7 @@ def seed_plot(seed_scores: pd.DataFrame, metric: str, color: str, reference: Opt
     """One dot per seed, with lines for the other models' scores as reference."""
     fig = go.Figure(go.Scatter(
         x=seed_scores[metric], y=["seeds"] * len(seed_scores), mode="markers",
-        marker=dict(size=14, color=color, line=dict(color="white", width=2)),
+        marker=dict(size=14, color=color, line=dict(color=SURFACE, width=2)),
         customdata=seed_scores["seed"], hovertemplate="seed %{customdata}: %{x:,.3f}<extra></extra>",
         showlegend=False,
     ))
